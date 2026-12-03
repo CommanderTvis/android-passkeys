@@ -1,0 +1,4 @@
+version = 1
+
+[clone]
+include = ["node_modules", ".gradle", ".kotlin", "**/build"]

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local passkeys verifier</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+  body { max-width: 44rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+  .note { font-size: .9rem; opacity: .75; }
+  input { font: inherit; padding: .4rem .6rem; width: 100%; box-sizing: border-box; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+  button { font: inherit; padding: .45rem .8rem; border-radius: .4rem; border: 1px solid currentColor; background: none; cursor: pointer; }
+  ul { list-style: none; padding: 0; }
+  #credentials li { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .5rem; border-radius: .4rem; margin: .3rem 0; }
+  #credentials li.classic { background: color-mix(in srgb, #3b6fd8 15%, transparent); }
+  #credentials li.pq { background: color-mix(in srgb, #1b8a3a 18%, transparent); }
+  .badge { font-weight: 600; }
+  .meta { font-size: .85rem; opacity: .75; flex: 1; }
+  #log li { font-family: ui-monospace, monospace; font-size: .85rem; }
+  #log li.bad { color: #c62828; }
+</style>
+</head>
+<body>
+<h1>Local passkeys verifier</h1>
+<p class="note">Relying party <code id="rp"></code>. Everything is checked in this page and stored in this browser; there is no server.</p>
+<label for="account">Account</label>
+<input id="account" autocomplete="username" placeholder="alice">
+<div class="row">
+  <button id="reg-classic">Register classic</button>
+  <button id="reg-pq">Register post-quantum</button>
+  <button id="reg-any">Register, post-quantum preferred</button>
+</div>
+<div class="row">
+  <button id="sign-in">Sign in</button>
+  <button id="step-up">Post-quantum step-up</button>
+</div>
+<h2>Credentials</h2>
+<ul id="credentials"></ul>
+<h2>Log</h2>
+<ul id="log"></ul>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

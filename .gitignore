@@ -1,0 +1,14 @@
+.gradle/
+build/
+*/build/
+spikes/*/build/
+local.properties
+*.keystore
+!spikes/strongbox-probe/debug.keystore
+node_modules/
+web-verifier/dist/
+.idea/
+.kotlin/
+captures/
+fixtures/raw/
+site/

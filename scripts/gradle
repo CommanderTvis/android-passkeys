@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Runs the Gradle wrapper with the mise-pinned JDK, whatever JAVA_HOME the calling shell has.
+# mise tasks call this; run it by hand as `mise x -- scripts/gradle <tasks>`.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+JAVA_BIN="$(command -v java)"
+export JAVA_HOME="$(cd "$(dirname "$JAVA_BIN")/.." && pwd)"
+exec ./gradlew "$@"

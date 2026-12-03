@@ -1,0 +1,58 @@
+# Toolchain of this checkout, pinned the way the tereditor repository pins it. mise installs these on demand;
+# mise.lock records resolved versions and checksums and is committed. Unlike tereditor, the Android SDK sits in this
+# file rather than mise.android.toml: every module here except web-verifier needs it, so a separate MISE_ENV would
+# only add a prefix to every command.
+[settings]
+lockfile = true
+
+[tools]
+# The Android SDK command-line tools. mise sets ANDROID_HOME to this install and puts sdkmanager on PATH;
+# `mise run android:setup` installs the platform, build-tools, platform-tools and emulator into it. 22.0 is the newest
+# release whose sdkmanager is the Java tool that honours recorded licences (see tereditor's mise.android.toml).
+android-sdk = { version = "22.0", os = ["macos", "linux"] }
+bun = "1.4.5"
+
+# Eclipse Temurin JDK 21: the JDK the Android build runs with, so no machine JDK or SDKMAN is needed.
+# Checksums are those of the Adoptium release's .sha256.txt assets.
+[tools."http:jdk"]
+version = "21.0.12.1+1"
+os = ["linux", "macos"]
+bin_path = "{% if os() == 'macos' %}Contents/Home/bin{% else %}bin{% endif %}"
+[tools."http:jdk".platforms.macos-arm64]
+url = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.12.1_1.tar.gz"
+checksum = "sha256:3623232f33a9c3baadf304480b2535f9a3cba8a58d42ecbb438ba267315d9998"
+[tools."http:jdk".platforms.macos-x64]
+url = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jdk_x64_mac_hotspot_21.0.12.1_1.tar.gz"
+checksum = "sha256:44db0f08196daf19a47f90d13388b0c943b67663cb537f998fe29e836fa842ce"
+[tools."http:jdk".platforms.linux-x64]
+url = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jdk_x64_linux_hotspot_21.0.12.1_1.tar.gz"
+checksum = "sha256:ce79869e1307ed8ee1e2baa86a412b1eb5b75d10a01006d788a6f968bcfaee94"
+[tools."http:jdk".platforms.linux-arm64]
+url = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jdk_aarch64_linux_hotspot_21.0.12.1_1.tar.gz"
+checksum = "sha256:23e37e026f12f3e706f18938ff611db3032d075b09d0879a25d06718c773e223"
+
+# Every command goes through these tasks, so the pinned tools above are the ones used.
+[tasks."android:setup"]
+description = "Install the Android 17 platform, build-tools, platform-tools, emulator and system image"
+run = "yes | sdkmanager --licenses >/dev/null; sdkmanager --install 'platforms;android-37.2' 'build-tools;37.0.0' platform-tools emulator 'system-images;android-37.0;google_apis;arm64-v8a'"
+
+[tasks.check]
+description = "webauthn-core tests (vectors and Pixel fixtures), app builds, Android lint"
+run = "scripts/gradle :webauthn-core:test :provider-app:assembleDebug :verifier-app:assembleDebug :provider-app:lintDebug :verifier-app:lintDebug && cp webauthn-core/build/test-vectors/vectors.json fixtures/vectors.json"
+
+[tasks."provider:test"]
+description = "Provider key placement, attestation and signing on a connected phone or emulator"
+run = "scripts/gradle :provider-app:connectedDebugAndroidTest"
+
+[tasks."verifier:test"]
+description = "Shared vectors and Pixel fixtures verified on ART"
+run = "scripts/gradle :verifier-app:connectedDebugAndroidTest"
+
+[tasks."web:test"]
+description = "web-verifier: install, typecheck, tests, build"
+dir = "web-verifier"
+run = "bun install --frozen-lockfile && bun run typecheck && bun test && bun run build"
+
+[tasks.site]
+description = "Regenerate site/ for the user-site repository (.nojekyll, .well-known/assetlinks.json)"
+run = "scripts/site.sh"
