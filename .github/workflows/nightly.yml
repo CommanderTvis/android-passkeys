@@ -131,7 +131,7 @@ jobs:
 
           | Artifact | Purpose |
           |---|---|
-          | android-passkeys-nightly.apk | The passkey provider, Android 17 or newer. Choose Local passkeys in Settings › Passwords, passkeys & accounts after installing. |
+          | android-passkeys-nightly.apk | The passkey provider. |
           | SHA256SUMS | Checksum of the APK. |
 
           Signed with signing/android-cert.pem, SHA-256 ${cert}. Every nightly uses this key, so each one installs over the last."

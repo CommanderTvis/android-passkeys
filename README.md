@@ -1,9 +1,9 @@
 # android-passkeys
 
-A passkey provider for Android 17+ that keeps every passkey on the phone: never synced, never backed up (BE=0, BS=0). It issues two kinds, and every entry says which one it is:
+A passkey provider for Android 17+ that keeps every passkey on the phone: never synced, never backed up. It issues two kinds:
 
 - Classic: ES256, ESP256, PS256 or RS256, in StrongBox where the phone has it.
-- Post-quantum: ML-DSA-65 or ML-DSA-87, in the TEE (StrongBox on a Pixel 8 does not generate ML-DSA keys).
+- Post-quantum: ML-DSA-65 or ML-DSA-87, in the TEE (StrongBox on a Pixel 8 does not generate ML-DSA keys). As far as we know, the Pixel 11's Titan M3 will hold ML-DSA keys in StrongBox; the provider tries StrongBox first, so it will use it there.
 
 Private keys live only in Android Keystore, and every signature needs a fingerprint or screen-lock check. It works with third-party apps through Credential Manager; Discord has been tested.
 
@@ -37,4 +37,8 @@ mise x -- scripts/gradle :provider-app:installDebug
 
 Then choose Local passkeys under Settings › Passwords, passkeys & accounts.
 
-`mise run check` runs the tests and lint. `BLUEPRINT.md` is the design and `AGENTS.md` the working rules. A test relying party for both kinds is in `verifier-app` (native) and `web-verifier` ([live](https://commandertvis.github.io/android-passkeys/)).
+`mise run check` runs the tests and lint. A test relying party for both kinds is in `verifier-app` (native) and `web-verifier` ([live](https://commandertvis.github.io/android-passkeys/verifier/)).
+
+## License
+
+[Apache-2.0](LICENSE)

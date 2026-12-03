@@ -24,7 +24,7 @@ mise run site             # regenerate site/
 - `verifier-app/`: the native relying party, in-process, with a Room store.
 - `web-verifier/`: the browser relying party in TypeScript, a second implementation kept honest by the same vectors.
 - `fixtures/pixel8/`: real registrations and assertions from a Pixel 8, verified against Google's roots by all three verifiers. Regenerate them only from a real phone.
-- `site/`: generated `assetlinks.json` for the `commandertvis.github.io` user-site repository; the user copies it there and pushes it. Never push it yourself. `web-verifier` is deployed from this repository by `.github/workflows/pages.yml` to `/android-passkeys/`.
+- `site/`: generated `assetlinks.json` for the `commandertvis.github.io` user-site repository; the user copies it there and pushes it. Never push it yourself. `.github/workflows/pages.yml` deploys the project page, rendered from `README.md` by `scripts/readme-page.ts`, to `/android-passkeys/` and `web-verifier` to `/android-passkeys/verifier/`.
 - `.github/workflows/nightly.yml`: at 03:00 UTC, when there are commits since the `nightly` tag, tests, lints and builds the provider's release APK, signs it with the key behind `signing/android-cert.pem` (repository secret `ANDROID_SIGNING_KEY`, base64 PKCS#8 DER), and publishes the moving `nightly` and a dated `nightly-YYYY-MM-DD` prerelease. Never commit a `.pk8`.
 - `spikes/`: throwaway probes; `strongbox-probe` builds without Gradle.
 
