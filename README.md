@@ -7,7 +7,16 @@ A passkey provider for Android 17+ that keeps every passkey on the phone: never 
 
 Private keys live only in Android Keystore, and every signature needs a fingerprint or screen-lock check. It works with third-party apps through Credential Manager; Discord has been tested.
 
-<img src="docs/provider.jpg" width="300" alt="Provider app showing a classic ES256 passkey in StrongBox">
+<table>
+  <tr>
+    <td><img src="docs/provider.jpg" width="260" alt="Provider app showing a classic ES256 passkey in StrongBox"></td>
+    <td><img src="docs/settings.png" width="260" alt="Passwords & passkeys settings: 1Password preferred, Local passkeys on, Google off"></td>
+  </tr>
+  <tr>
+    <td align="center">The provider app</td>
+    <td align="center">Recommended settings</td>
+  </tr>
+</table>
 
 ## Install
 
@@ -15,9 +24,7 @@ A signed nightly APK is published every night that has new commits: [android-pas
 
 ### Recommended settings
 
-Keep your password manager as the preferred service and turn Local passkeys on as an additional service. Passwords stay in the password manager; new passkeys can go to Local passkeys, which the save sheet offers next to it.
-
-<img src="docs/settings.png" width="300" alt="Passwords & passkeys settings: 1Password preferred, Local passkeys on, Google off">
+Keep your password manager as the preferred service and turn Local passkeys on as an additional service. Passwords stay in the password manager; new passkeys can go to Local passkeys, which the save sheet offers next to it. The second screenshot above shows this setup.
 
 ## Build
 

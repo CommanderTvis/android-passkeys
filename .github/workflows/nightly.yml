@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   changes:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
       build: ${{ steps.compare.outputs.build }}
@@ -48,10 +48,10 @@ jobs:
   apk:
     needs: changes
     if: needs.changes.outputs.build == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - id: stamp
@@ -59,14 +59,14 @@ jobs:
           echo "name=android-passkeys-nightly-$(date -u +%Y%m%d)-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
           echo "code=$(git rev-list --count HEAD)" >> "$GITHUB_OUTPUT"
           echo "version=0.1-nightly.$(date -u +%Y%m%d)+$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.local/share/mise
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: tools-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.toml', 'mise.lock', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
-      - uses: jdx/mise-action@v3
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       # The build uses the pinned JDK and Android SDK; the image's JAVA_HOME and ANDROID_HOME would override them.
       - name: Android platform and build-tools
         run: |
@@ -94,7 +94,7 @@ jobs:
           "$apksigner" verify --print-certs "$APK" | tee "$RUNNER_TEMP/certs.txt"
           expected=$(openssl x509 -in signing/android-cert.pem -noout -fingerprint -sha256 | cut -d= -f2 | tr -d : | tr A-F a-f)
           grep -qi "certificate SHA-256 digest: $expected" "$RUNNER_TEMP/certs.txt" || { echo "::error::APK is not signed with signing/android-cert.pem"; exit 1; }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.stamp.outputs.name }}
           path: ${{ steps.stamp.outputs.name }}.apk
@@ -103,12 +103,12 @@ jobs:
 
   release:
     needs: apk
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: packages
           pattern: android-passkeys-nightly-*
