@@ -12,3 +12,4 @@ web-verifier/dist/
 captures/
 fixtures/raw/
 site/
+signing/*.pk8

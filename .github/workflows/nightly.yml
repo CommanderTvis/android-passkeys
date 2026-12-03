@@ -1,0 +1,172 @@
+name: Nightly
+
+# Builds the provider APK every night and publishes it as the moving `nightly` prerelease, plus a dated
+# `nightly-YYYY-MM-DD` prerelease that is kept for good. A night with no commits since the last nightly publishes
+# nothing. Dispatch by hand with `gh workflow run nightly.yml` (add `-f force=true` to rebuild an unchanged commit).
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Publish even when the nightly tag already points at this commit
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  # Every tool must come from mise.lock, with its checksum.
+  MISE_LOCKED: '1'
+
+concurrency:
+  group: nightly
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.compare.outputs.build }}
+    steps:
+      - id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FORCE: ${{ inputs.force || 'false' }}
+        run: |
+          last=$(gh api "repos/$GH_REPO/git/ref/tags/nightly" --jq .object.sha 2>/dev/null || true)
+          if [ "$last" = "$GITHUB_SHA" ] && [ "$FORCE" != "true" ]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "No commits since the last nightly (${GITHUB_SHA}); nothing to publish." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  apk:
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: stamp
+        run: |
+          echo "name=android-passkeys-nightly-$(date -u +%Y%m%d)-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "code=$(git rev-list --count HEAD)" >> "$GITHUB_OUTPUT"
+          echo "version=0.1-nightly.$(date -u +%Y%m%d)+$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/share/mise
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: tools-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.toml', 'mise.lock', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+      - uses: jdx/mise-action@v3
+      # The build uses the pinned JDK and Android SDK; the image's JAVA_HOME and ANDROID_HOME would override them.
+      - name: Android platform and build-tools
+        run: |
+          yes | mise x -- sdkmanager --licenses > /dev/null
+          mise x -- sdkmanager --install 'platforms;android-37.2' 'build-tools;37.0.0'
+      # Nothing is published unless the core tests (vectors and the real Pixel 8 fixtures) and lint pass.
+      - name: Test, lint, build
+        run: >
+          mise x -- scripts/gradle --console=plain
+          :webauthn-core:test :provider-app:lintRelease :provider-app:assembleRelease
+          -PlocalPasskeys.versionCode=${{ steps.stamp.outputs.code }}
+          -PlocalPasskeys.versionName=${{ steps.stamp.outputs.version }}
+      # One key for every night, so a newer package installs over an older one.
+      - name: Sign
+        env:
+          SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+          APK: ${{ steps.stamp.outputs.name }}.apk
+        run: |
+          [ -n "$SIGNING_KEY" ] || { echo "::error::ANDROID_SIGNING_KEY is not set"; exit 1; }
+          printf '%s' "$SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/android-key.pk8"
+          apksigner="$(mise x -- sh -c 'echo $ANDROID_HOME')/build-tools/37.0.0/apksigner"
+          "$apksigner" sign --key "$RUNNER_TEMP/android-key.pk8" --cert signing/android-cert.pem \
+            --out "$APK" provider-app/build/outputs/apk/release/provider-app-release-unsigned.apk
+          rm -f "$RUNNER_TEMP/android-key.pk8"
+          "$apksigner" verify --print-certs "$APK" | tee "$RUNNER_TEMP/certs.txt"
+          expected=$(openssl x509 -in signing/android-cert.pem -noout -fingerprint -sha256 | cut -d= -f2 | tr -d : | tr A-F a-f)
+          grep -qi "certificate SHA-256 digest: $expected" "$RUNNER_TEMP/certs.txt" || { echo "::error::APK is not signed with signing/android-cert.pem"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.stamp.outputs.name }}
+          path: ${{ steps.stamp.outputs.name }}.apk
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          pattern: android-passkeys-nightly-*
+          merge-multiple: true
+      # One prerelease that moves: the tag follows the commit, and the file keeps its name from night to night. The
+      # previous release is never deleted before the new file is up, so a failing night leaves the last good release.
+      # Every night also gets a dated prerelease, nightly-YYYY-MM-DD, that is kept for good so a day can be pinned.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          mv packages/*.apk android-passkeys-nightly.apk
+          sha256sum android-passkeys-nightly.apk > SHA256SUMS
+          assets="android-passkeys-nightly.apk SHA256SUMS"
+          cert=$(gh api "repos/$GH_REPO/contents/signing/android-cert.pem?ref=$GITHUB_SHA" --jq .content | base64 -d | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2)
+          notes="Built from ${GITHUB_SHA} on $(date -u +%Y-%m-%d).
+
+          ## Artifacts
+
+          | Artifact | Purpose |
+          |---|---|
+          | android-passkeys-nightly.apk | The passkey provider, Android 17 or newer. Choose Local passkeys in Settings › Passwords, passkeys & accounts after installing. |
+          | SHA256SUMS | Checksum of the APK. |
+
+          Signed with signing/android-cert.pem, SHA-256 ${cert}. Every nightly uses this key, so each one installs over the last; a build from another key (such as a local debug build) must be uninstalled first."
+          if gh release view nightly > /dev/null 2>&1; then
+            # shellcheck disable=SC2086
+            gh release upload nightly $assets --clobber
+            # Drop assets this night did not produce, so an old file never sits under the new commit.
+            gh release view nightly --json assets --jq '.assets[].name' | while read -r name; do
+              case " $assets " in *" $name "*) ;; *) gh release delete-asset nightly "$name" --yes ;; esac
+            done
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/nightly" -f sha="$GITHUB_SHA" -F force=true > /dev/null \
+              || echo "::warning::could not move the nightly tag to ${GITHUB_SHA}; the notes name the commit"
+            gh release edit nightly --prerelease --title "Nightly $(date -u +%Y-%m-%d)" --notes "$notes"
+          else
+            # shellcheck disable=SC2086
+            gh release create nightly $assets --prerelease --target "$GITHUB_SHA" --title "Nightly $(date -u +%Y-%m-%d)" --notes "$notes"
+          fi
+          # The same files again as a dated release. Done after the rolling release, so a failure here never breaks it.
+          # Nothing is ever pruned. A second run on the same day updates that day's release, which then keeps the commit
+          # of its last run. --latest=false keeps it from ever becoming the repository's latest release.
+          day="$(date -u +%F)"
+          dated="nightly-${day}"
+          dated_notes="$notes
+
+          Pin this day: https://github.com/${GH_REPO}/releases/tag/${dated}, built from ${GITHUB_SHA}"
+          if gh release view "$dated" > /dev/null 2>&1; then
+            # shellcheck disable=SC2086
+            gh release upload "$dated" $assets --clobber
+            gh release view "$dated" --json assets --jq '.assets[].name' | while read -r name; do
+              case " $assets " in *" $name "*) ;; *) gh release delete-asset "$dated" "$name" --yes ;; esac
+            done
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$dated" -f sha="$GITHUB_SHA" -F force=true > /dev/null \
+              || echo "::warning::could not move the ${dated} tag to ${GITHUB_SHA}; the notes name the commit"
+            gh release edit "$dated" --prerelease --latest=false --title "Nightly ${day}" --notes "$dated_notes"
+          else
+            # shellcheck disable=SC2086
+            gh release create "$dated" $assets --prerelease --latest=false --target "$GITHUB_SHA" --title "Nightly ${day}" --notes "$dated_notes"
+          fi

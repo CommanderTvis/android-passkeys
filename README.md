@@ -9,6 +9,16 @@ Private keys live only in Android Keystore, and every signature needs a fingerpr
 
 <img src="docs/provider.jpg" width="300" alt="Provider app showing a classic ES256 passkey in StrongBox">
 
+## Install
+
+A signed nightly APK is published every night that has new commits: [android-passkeys-nightly.apk](https://github.com/CommanderTvis/android-passkeys/releases/download/nightly/android-passkeys-nightly.apk) ([release](https://github.com/CommanderTvis/android-passkeys/releases/tag/nightly)).
+
+### Recommended settings
+
+Keep your password manager as the preferred service and turn Local passkeys on as an additional service. Passwords stay in the password manager; new passkeys can go to Local passkeys, which the save sheet offers next to it.
+
+<img src="docs/settings.png" width="300" alt="Passwords & passkeys settings: 1Password preferred, Local passkeys on, Google off">
+
 ## Build
 
 Every tool is pinned with [mise](https://mise.jdx.dev): the JDK, the Android SDK and bun.

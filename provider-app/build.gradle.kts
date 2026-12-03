@@ -14,8 +14,9 @@ android {
         applicationId = "dev.localpasskeys.provider"
         minSdk = 37
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1"
+        // The nightly passes the commit count and a dated name, so each night installs over the last.
+        versionCode = providers.gradleProperty("localPasskeys.versionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("localPasskeys.versionName").orNull ?: "0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
