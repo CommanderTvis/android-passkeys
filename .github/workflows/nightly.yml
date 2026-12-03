@@ -134,7 +134,7 @@ jobs:
           | android-passkeys-nightly.apk | The passkey provider, Android 17 or newer. Choose Local passkeys in Settings › Passwords, passkeys & accounts after installing. |
           | SHA256SUMS | Checksum of the APK. |
 
-          Signed with signing/android-cert.pem, SHA-256 ${cert}. Every nightly uses this key, so each one installs over the last; a build from another key (such as a local debug build) must be uninstalled first."
+          Signed with signing/android-cert.pem, SHA-256 ${cert}. Every nightly uses this key, so each one installs over the last."
           if gh release view nightly > /dev/null 2>&1; then
             # shellcheck disable=SC2086
             gh release upload nightly $assets --clobber
