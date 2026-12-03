@@ -2,7 +2,11 @@ package dev.localpasskeys.webauthn
 
 import java.security.cert.X509Certificate
 
-/** An attestation object in the android-key format, the only one this system produces or accepts. */
+/**
+ * An attestation object. The verifiers here accept only android-key. The provider writes android-key when the
+ * relying party asks for attestation, and the "none" format (empty attStmt, AAGUID kept) when it asks for none,
+ * as WebAuthn §5.4.7 has a client do, so relying parties that do not want attestation are not made to parse it.
+ */
 class AttestationObject(
     val authData: AuthenticatorData,
     val alg: Long,
@@ -12,6 +16,17 @@ class AttestationObject(
     val certificates: List<X509Certificate> by lazy { x5c.map(AttestationTrust::der) }
 
     fun encode(): ByteArray = Cbor.encode(
+        if (x5c.isEmpty()) {
+            Cbor.map("fmt" to Cbor.Text(NONE), "attStmt" to Cbor.map(), "authData" to Cbor.Bytes(authData.raw))
+        } else {
+            androidKey()
+        },
+    )
+
+    /** The same credential with its attestation statement removed. */
+    fun anonymized(): AttestationObject = AttestationObject(authData, alg, ByteArray(0), emptyList())
+
+    private fun androidKey() = (
         Cbor.map(
             "fmt" to Cbor.Text(FORMAT),
             "attStmt" to Cbor.map(
@@ -20,11 +35,12 @@ class AttestationObject(
                 "x5c" to Cbor.Array(x5c.map { Cbor.Bytes(it) }),
             ),
             "authData" to Cbor.Bytes(authData.raw),
-        ),
+        )
     )
 
     companion object {
         const val FORMAT = "android-key"
+        const val NONE = "none"
 
         fun decode(bytes: ByteArray): AttestationObject {
             val m = Cbor.decode(bytes).asMap("attestation object")

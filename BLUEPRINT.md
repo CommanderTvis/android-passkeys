@@ -208,7 +208,7 @@ Each registration ceremony lists only same-kind credentials in `excludeCredentia
 - none — smallest response and no chain validation, but a verifier cannot tell a hardware key from a software one
 - packed self-attestation — widely parsed by RP libraries, but proves only possession of the key
 
-The provider always produces android-key. Both verifiers request `attestation: "direct"` so clients do not strip it, and both bundle the Google hardware attestation root certificates rather than fetching them.
+The provider produces android-key whenever the relying party asks for attestation (`"direct"` or `"enterprise"`). Both verifiers request `attestation: "direct"`, and both bundle the Google hardware attestation root certificates rather than fetching them. When a relying party asks for `"none"` or `"indirect"`, or does not say, the provider returns the `none` format (empty `attStmt`, AAGUID kept), as WebAuthn §5.4.7 has a client do. Third-party sites such as Discord ask for `"none"` and reject an attestation statement their library cannot validate; measured 2026-12-03, Discord refused android-key and accepted `none`. The key is still generated with an attestation challenge and signed over behind BiometricPrompt either way, so the UV flag stays true.
 
 ### Client surfaces
 

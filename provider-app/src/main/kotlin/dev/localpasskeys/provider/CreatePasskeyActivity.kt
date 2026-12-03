@@ -65,6 +65,7 @@ class CreatePasskeyActivity : FragmentActivity() {
         val options = WebAuthnJson.json.decodeFromString(CreationOptions.serializer(), call.requestJson)
         val rpId = options.rp.id ?: throw CreatePublicKeyCredentialDomException(SecurityError(), "rp.id is required")
         val caller = CallerVerifier(this).verify(request.callingAppInfo, rpId)
+        debugLog("create request from " + request.callingAppInfo.packageName + " origin=" + caller.origin + " clientDataHash=" + (call.clientDataHash != null), call.requestJson)
 
         // A browser hashes its own clientDataJSON; for an app the provider writes it, with the app's origin.
         val clientDataJson: ByteArray
@@ -92,7 +93,10 @@ class CreatePasskeyActivity : FragmentActivity() {
                 signature = KeyVault.signer(alias, alg),
                 data = authData.raw + clientDataHash,
             )
-            val attestation = AttestationObject(authData, alg.id, sig, key.chain)
+            // The key is still signed over behind BiometricPrompt, which is what makes the UV flag true; the
+            // statement is dropped when the relying party asked for no attestation.
+            val attested = AttestationObject(authData, alg.id, sig, key.chain)
+            val attestation = if (options.attestation == "direct" || options.attestation == "enterprise") attested else attested.anonymized()
 
             val dao = CredentialDatabase.get(this).credentials()
             withContext(Dispatchers.IO) {
@@ -115,7 +119,7 @@ class CreatePasskeyActivity : FragmentActivity() {
                     ),
                 )
             }
-            return Authenticator.registrationResponse(credentialId, attestation, clientDataJson, cose)
+            return Authenticator.registrationResponse(credentialId, attestation, clientDataJson, cose).also { debugLog("create response", it) }
         } catch (e: Exception) {
             KeyVault.delete(alias)
             if (e is UserCancelled) throw e

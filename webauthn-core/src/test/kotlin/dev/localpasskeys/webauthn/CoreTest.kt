@@ -105,4 +105,14 @@ class AuthenticatorDataTest {
         assertEquals(33, id.size)
         assertEquals(CredentialKind.POST_QUANTUM, CredentialKind.ofCredentialId(id))
     }
+
+    @org.junit.jupiter.api.Test
+    fun anonymizedAttestationIsTheNoneFormatWithTheSameAuthData() {
+        val authData = AuthenticatorData.parse(Authenticator.assertionAuthData("example.com", 1).raw)
+        val full = AttestationObject(authData, CoseAlgorithm.ES256.id, byteArrayOf(1, 2, 3), listOf(byteArrayOf(4)))
+        val m = Cbor.decode(full.anonymized().encode()).asMap("attestation object")
+        org.junit.jupiter.api.Assertions.assertEquals("none", m["fmt"].asText("fmt"))
+        org.junit.jupiter.api.Assertions.assertTrue(m["attStmt"].asMap("attStmt").entries.isEmpty())
+        org.junit.jupiter.api.Assertions.assertArrayEquals(authData.raw, m["authData"].asBytes("authData"))
+    }
 }
