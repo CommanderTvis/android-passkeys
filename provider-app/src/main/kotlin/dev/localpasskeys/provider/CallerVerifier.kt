@@ -26,6 +26,17 @@ data class Caller(val origin: String, val isBrowser: Boolean)
  * origin that must match the rpId; any other app must be listed in the rpId's Digital Asset Links.
  */
 class CallerVerifier(private val context: Context) {
+    private companion object {
+        /**
+         * `get_login_creds` is the relation meant for credential sharing, but many sites (PayPal among them) declare
+         * only `handle_all_urls`, and other passkey providers accept either.
+         */
+        val TRUSTED_RELATIONS = setOf(
+            "delegate_permission/common.get_login_creds",
+            "delegate_permission/common.handle_all_urls",
+        )
+    }
+
     private val allowlist: String by lazy {
         context.resources.openRawResource(R.raw.privileged_allowlist).use { it.readBytes().toString(Charsets.UTF_8) }
     }
@@ -69,7 +80,7 @@ class CallerVerifier(private val context: Context) {
                 val o = entry as? JsonObject ?: return@any false
                 val relations = o["relation"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList()
                 val target = o["target"]?.jsonObject ?: return@any false
-                "delegate_permission/common.get_login_creds" in relations &&
+                relations.any { it in TRUSTED_RELATIONS } &&
                     target["namespace"]?.jsonPrimitive?.content == "android_app" &&
                     target["package_name"]?.jsonPrimitive?.content == packageName &&
                     (target["sha256_cert_fingerprints"]?.jsonArray?.any { it.jsonPrimitive.content.uppercase() in wanted } ?: false)

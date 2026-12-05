@@ -136,7 +136,7 @@ sequenceDiagram
   V->>V: verify chain, challenge, BE=0, classify kind from COSE key, store locally
 ```
 
-The two clientDataHash paths are the only place the browser and native flows differ. A browser passes `clientDataHash` through CallingAppInfo and its origin is trusted once the browser is on the privileged allowlist. `verifier-app` passes no hash: the provider resolves its signing certificate, checks it against the static `https://<rpId>/.well-known/assetlinks.json`, writes clientDataJSON with origin `android:apk-key-hash:<hash>`, and hashes it.
+The two clientDataHash paths are the only place the browser and native flows differ. A browser passes `clientDataHash` through CallingAppInfo and its origin is trusted once the browser is on the privileged allowlist. `verifier-app` passes no hash: the provider resolves its signing certificate, checks it against the static `https://<rpId>/.well-known/assetlinks.json` (an `android_app` statement for its package and certificate, with relation `delegate_permission/common.get_login_creds` or `delegate_permission/common.handle_all_urls`; many sites, PayPal among them, declare only the latter, and other passkey providers accept either), writes clientDataJSON with origin `android:apk-key-hash:<hash>`, and hashes it.
 
 If `pubKeyCredParams` lists only ML-DSA and the device cannot generate ML-DSA keys, the provider returns no CreateEntry and the ceremony fails with NotSupportedError. If the list puts ML-DSA first and also lists classical algorithms, the provider creates a credential with the first classical one and its entry reads, for example, "Classic · ES256 (post-quantum unavailable on this device)"; the verifier labels the resulting credential classic because its COSE key says so.
 
@@ -252,7 +252,7 @@ Chrome, hybrid and the provider's native-caller check all need a real HTTPS orig
 - Cloudflare Pages — same static model, with faster deploys and preview URLs per branch
 - No hosted origin, native-only with a pinned caller — zero hosting, but Chrome and hybrid have to be unticked and the provider trusts verifier-app by a built-in certificate pin
 
-The rpId is `commandertvis.github.io`, lowercase, and is set in one place (`gradle.properties` and `web-verifier/src/config.ts` read the same value). `web-verifier` is deployed from this repository (`android-passkeys`) by a GitHub Actions Pages workflow, so it is served at `https://commandertvis.github.io/android-passkeys/verifier/`, under the project page rendered from `README.md`; its origin is still `https://commandertvis.github.io`, which is all WebAuthn compares against the rpId. Android looks for Digital Asset Links at the domain root, which only the user-site repository serves, so `mise run site` prepares `site/` for it: `.nojekyll` (without it Pages drops `.well-known/`) and `.well-known/assetlinks.json` generated from the key that signs `verifier-app`. Publishing that is copying `site/` into the user-site repository and pushing it, which the person does.
+The rpId is `commandertvis.github.io`, lowercase, and is set in one place (`gradle.properties` and `web-verifier/src/config.ts` read the same value). `web-verifier` is deployed from this repository (`android-passkeys`) by a GitHub Actions Pages workflow, so it is served at `https://commandertvis.github.io/android-passkeys/`, as the working demo under the project page rendered from `README.md`; its origin is still `https://commandertvis.github.io`, which is all WebAuthn compares against the rpId. Android looks for Digital Asset Links at the domain root, which only the user-site repository serves, so `mise run site` prepares `site/` for it: `.nojekyll` (without it Pages drops `.well-known/`) and `.well-known/assetlinks.json` generated from the key that signs `verifier-app`. Publishing that is copying `site/` into the user-site repository and pushing it, which the person does.
 
 ### Android UI toolkit
 
@@ -285,7 +285,7 @@ The rpId is `commandertvis.github.io`, lowercase, and is set in one place (`grad
 ├── provider-app/             # Android application, minSdk 37 (Android 17)
 ├── verifier-app/             # native relying party, minSdk 37
 ├── web-verifier/             # TypeScript, bun; builds to web-verifier/dist
-├── .github/workflows/        # pages.yml: project page at /android-passkeys/, web-verifier at /verifier/
+├── .github/workflows/        # pages.yml: project page (README.md plus web-verifier demo) at /android-passkeys/
 ├── site/                     # generated for the user-site repo: .nojekyll, .well-known/assetlinks.json
 └── spikes/                   # Phase 0 throwaway probes, one per open question
 ```
@@ -348,7 +348,7 @@ Install both apps with `mise x -- scripts/gradle :provider-app:installDebug :ver
 - [ ] 4. Register classic again for the same account: the provider answers InvalidStateError.
 - [ ] 5. Register post-quantum: "Post-quantum · ML-DSA-65 · TEE", shield icon, and the account now lists one credential of each kind.
 - [ ] 6. Post-quantum step-up: only the post-quantum credential is offered, and the log reads step-up passed.
-- [ ] 7. Chrome on the phone, https://commandertvis.github.io/android-passkeys/verifier/: items 2, 3, 5 and 6 again.
+- [ ] 7. Chrome on the phone, https://commandertvis.github.io/android-passkeys/: items 2, 3, 5 and 6 again.
 - [ ] 8. Desktop Chrome on the same page: hybrid QR, then items 2, 3, 5 and 6 again.
 
 ## Invariants
@@ -361,7 +361,7 @@ Install both apps with `mise x -- scripts/gradle :provider-app:installDebug :ver
 - The provider follows the order of `pubKeyCredParams` and offers only algorithms whose keys Keystore holds in secure hardware.
 - Both verifiers reject any registration with BE=1.
 - `excludeCredentials` in a ceremony lists only credentials of the kind being registered.
-- The provider verifies the calling app before signing: privileged allowlist for browsers, Digital Asset Links for native apps.
+- The provider verifies the calling app before signing: privileged allowlist for browsers, Digital Asset Links (`get_login_creds` or `handle_all_urls`) for native apps.
 - Nothing in the system runs server-side code. The hosted origin serves static files only.
 
 ## Out of scope
