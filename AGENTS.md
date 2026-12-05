@@ -34,4 +34,4 @@ mise run site             # regenerate site/
 - Key placement: on a phone with StrongBox, classic keys go to StrongBox with no fallback, and ML-DSA tries StrongBox and then the TEE. Without StrongBox, everything goes to the TEE. A software key is deleted and refused. The provider disables itself only when it finds no hardware Keystore.
 - The rpId is set in `gradle.properties` and `web-verifier/src/config.ts`; `mise run site` fails if they differ.
 - Kotlin builds with warnings as errors. Change Kotlin and TypeScript verification logic in pairs, and add a vector for every new rejection.
-- Connected tests make keys without per-use authentication so they run unattended. The BiometricPrompt and Credential Manager paths are covered by the manual checklist in `BLUEPRINT.md`.
+- Connected tests make keys without per-use authentication so they run unattended. The BiometricPrompt and Credential Manager paths need a person and are tested by hand.

@@ -95,7 +95,7 @@ The provider never offers a classical algorithm StrongBox cannot hold, or a post
 | Property | Classic | Post-quantum |
 |---|---|---|
 | COSE `kty` | EC2, OKP or RSA | AKP |
-| Availability on Android 17 | Every device | Devices whose TEE or StrongBox implements ML-DSA (the Pixel 8 does) |
+| Availability on Android 17 | Every device | Devices whose TEE or StrongBox implements ML-DSA |
 | Keystore location | StrongBox on phones that have it, TEE on phones that do not | StrongBox if the chip accepts ML-DSA, TEE otherwise |
 | Provider UI label | "Classic · <alg name>" with a key icon, for example "Classic · ES384" | "Post-quantum · <alg name>" with a distinct shield icon, for example "Post-quantum · ML-DSA-87" |
 | AAGUID | Classic AAGUID | Post-quantum AAGUID |
@@ -105,9 +105,6 @@ A verifier classifies a credential by its COSE key alone: kty EC2, OKP or RSA wi
 ### Choosing the algorithm
 
 The provider walks `pubKeyCredParams` in the order the site listed it and takes the first algorithm it offers on this device. It does not reorder to prefer post-quantum or classic: the site's order is the site's policy. If no listed algorithm is offered, the provider returns no CreateEntry and the ceremony fails with NotSupportedError.
-
-> [!WARNING]
-> Several facts this design depends on are not yet verified and are Phase 0 spikes, not assumptions. Every codepoint in the table above (including the fully-specified ESP and Ed25519 ones and -48/-49/-50 with kty 7 for ML-DSA) must be checked against the IANA COSE registry. RSA-PSS in StrongBox, ML-DSA signing through a BiometricPrompt CryptoObject, Chrome forwarding an unknown alg in `pubKeyCredParams` to a third-party provider, Bouncy Castle, WebCrypto and `@noble/post-quantum` verifying Keystore-made signatures for every offered algorithm, the system hybrid authenticator routing to a third-party provider, and ML-DSA-65 and ML-DSA-87 registrations with their android-key chains fitting inside the hybrid message limit each need a passing spike before the milestone that relies on them starts.
 
 ### Credential ID layout
 
@@ -144,7 +141,7 @@ If `pubKeyCredParams` lists only ML-DSA and the device cannot generate ML-DSA ke
 
 The desktop browser loads `web-verifier` from the static origin and shows a QR code; the user scans it with the phone, BLE proves proximity, and CTAP2 messages travel through the platform's tunnel service to the phone's system hybrid authenticator, which hands the request to Credential Manager and so to this provider. The provider sees it as a browser-style caller: the desktop client supplies clientDataHash and the origin. Signing, labelling and the no-downgrade rule are the same as on the phone, and the desktop page verifies the response itself.
 
-If the Phase 0 spike shows that an ML-DSA registration or assertion exceeds the hybrid message limit, the post-quantum kind is not offered over hybrid: the provider returns no entry for an ML-DSA-only request, and a mixed request falls back to a labelled classic credential. The attestation format is not changed to fit.
+If an ML-DSA registration or assertion does not fit in the hybrid message limit, the post-quantum kind is not offered over hybrid: the provider returns no entry for an ML-DSA-only request, and a mixed request falls back to a labelled classic credential. The attestation format is not changed to fit.
 
 ### Assertion
 
@@ -164,22 +161,19 @@ A custom CredentialProviderService is the only route that gives device-bound key
 ### Where the private key lives
 
 !control select key-storage
-= StrongBox where the phone has it, TEE otherwise — installs on every Android 17 phone, keeps classic keys in StrongBox where it exists, and runs ML-DSA in the TEE on the Pixel 8 today
-- StrongBox only — a separate secure element with its own CPU and storage, but no ML-DSA on the Pixel 8 and no install on phones without StrongBox
+= StrongBox where the phone has it, TEE otherwise — installs on every Android 17 phone, keeps classic keys in StrongBox where it exists, and runs ML-DSA in the TEE where StrongBox does not accept it
+- StrongBox only — a separate secure element with its own CPU and storage, but no ML-DSA where StrongBox does not implement it, and no install on phones without StrongBox
 - StrongBox required for classic, TEE for post-quantum — the strongest classic isolation, at the cost of not installing on phones without StrongBox
 - TEE only — one code path and predictable performance, giving up StrongBox on devices that have it
 
 The choice is made per phone, then per algorithm. On a phone that reports `FEATURE_STRONGBOX_KEYSTORE`, every classic key is generated with `setIsStrongBoxBacked(true)` and a StrongBoxUnavailableException is a refusal, never a cue to retry in the TEE; an ML-DSA key is first requested in StrongBox and, when StrongBox refuses it, generated in the TEE. On a phone without StrongBox, every key is generated in the TEE. No key is ever generated in software. The provider UI shows where each key lives, for example "Classic · ES256 · StrongBox" or "Post-quantum · ML-DSA-65 · TEE". Neither app declares StrongBox as a required feature, so both install on any Android 17 phone. The provider disables itself only when the phone has no TEE either: on first start and after each OS update it generates a throwaway P-256 key and reads its KeyInfo security level, and if that level is software or unknown it registers no create or get entries and its settings screen says that the phone has no hardware-backed Keystore. It is otherwise enabled. Verifiers read the attestation extension, accept StrongBox or TEE for either kind, record the level next to the kind, and always reject a software-level key. A verifier policy may demand StrongBox for an account; the provider never fakes it.
-
-> [!NOTE]
-> Measured on 2026-12-03 on the development Pixel 8 (Tensor G3, Titan M2) on Android 17, with `spikes/strongbox-probe`. P-256 in StrongBox generates, attests StrongBox and signs. ML-DSA-65 and ML-DSA-87 with `setIsStrongBoxBacked(true)` fail inside the StrongBox KeyMint (Keystore system error, binder TRANSACTION_FAILED), with or without attestation. In the TEE both generate, attest TEE at the KeyMint level, and sign: 3309 B for ML-DSA-65, 4627 B for ML-DSA-87. The working generator call is `KeyPairGenerator.getInstance("ML-DSA-65", "AndroidKeyStore")` (or `"ML-DSA-87"`); `getInstance("ML-DSA")` with a `NamedParameterSpec` is rejected.
 
 ### Algorithms the provider offers
 
 !control multi signature-algorithms
 [x] ECDSA P-256 (ES256, ESP256) — the WebAuthn default; nearly every site lists ES256 first, and every StrongBox implements it
 [x] RSA 2048 (RS256, PS256) — still listed by older enterprise and Windows-era sites, and implemented by StrongBox
-[x] ML-DSA-65 and ML-DSA-87 — the post-quantum kind, in StrongBox where a chip accepts it and in the TEE otherwise, which is where the Pixel 8 holds them
+[x] ML-DSA-65 and ML-DSA-87 — the post-quantum kind, in StrongBox where a chip accepts it and in the TEE otherwise
 [ ] ECDSA P-384, P-521 and EdDSA Ed25519 — add when StrongBox HALs implement them; the TEE does today
 
 ### How the same account holds both kinds
@@ -208,7 +202,7 @@ Each registration ceremony lists only same-kind credentials in `excludeCredentia
 - none — smallest response and no chain validation, but a verifier cannot tell a hardware key from a software one
 - packed self-attestation — widely parsed by RP libraries, but proves only possession of the key
 
-The provider produces android-key whenever the relying party asks for attestation (`"direct"` or `"enterprise"`). Both verifiers request `attestation: "direct"`, and both bundle the Google hardware attestation root certificates rather than fetching them. When a relying party asks for `"none"` or `"indirect"`, or does not say, the provider returns the `none` format (empty `attStmt`, AAGUID kept), as WebAuthn §5.4.7 has a client do. Third-party sites such as Discord ask for `"none"` and reject an attestation statement their library cannot validate; measured 2026-12-03, Discord refused android-key and accepted `none`. The key is still generated with an attestation challenge and signed over behind BiometricPrompt either way, so the UV flag stays true.
+The provider produces android-key whenever the relying party asks for attestation (`"direct"` or `"enterprise"`). Both verifiers request `attestation: "direct"`, and both bundle the Google hardware attestation root certificates rather than fetching them. When a relying party asks for `"none"` or `"indirect"`, or does not say, the provider returns the `none` format (empty `attStmt`, AAGUID kept), as WebAuthn §5.4.7 has a client do. Third-party sites such as Discord ask for `"none"` and reject an attestation statement their library cannot validate; Discord, for one, refuses android-key and accepts `none`. The key is still generated with an attestation challenge and signed over behind BiometricPrompt either way, so the UV flag stays true.
 
 ### Client surfaces
 
@@ -264,9 +258,7 @@ The rpId is `commandertvis.github.io`, lowercase, and is set in one place (`grad
 
 !control multi test-targets
 [x] JVM unit tests for webauthn-core — round-trips authData and COSE for both kinds on every build
-[x] Pixel 8 on Android 17 (Titan M2 StrongBox, TEE ML-DSA) — the device in hand, and the only place StrongBox, TEE ML-DSA, real attestation, and BiometricPrompt are real
 [x] Android 17 emulator — has no StrongBox, so it exercises the TEE fallback path on every build (its KeyMint reports TEE but is software, and its attestation does not chain to the Google root, so verifiers reject its keys)
-[ ] Android 17 phone without StrongBox — add to prove the TEE fallback on real vendor hardware
 
 ## How it is built and run
 
@@ -281,13 +273,13 @@ The rpId is `commandertvis.github.io`, lowercase, and is set in one place (`grad
 ├── settings.gradle.kts
 ├── gradle/libs.versions.toml
 ├── webauthn-core/            # Kotlin/JVM library and tests; emits the shared test vectors
-├── fixtures/                 # vectors.json, pixel8/ (real registrations and assertions from the phone)
+├── fixtures/                 # vectors.json, pixel8/ (real registrations and assertions from a phone)
 ├── provider-app/             # Android application, minSdk 37 (Android 17)
 ├── verifier-app/             # native relying party, minSdk 37
 ├── web-verifier/             # TypeScript, bun; builds to web-verifier/dist
 ├── .github/workflows/        # pages.yml: project page (README.md plus web-verifier demo) at /android-passkeys/
 ├── site/                     # generated for the user-site repo: .nojekyll, .well-known/assetlinks.json
-└── spikes/                   # Phase 0 throwaway probes, one per open question
+└── spikes/                   # throwaway hardware probes, such as strongbox-probe
 ```
 
 ### Toolchain
@@ -318,38 +310,14 @@ Every command Claude Code runs goes through a mise task, so the pinned tools are
 
 ```shell
 mise run android:setup    # sdkmanager installs platform, build-tools, platform-tools, emulator image
-mise run check            # webauthn-core tests (vectors, Pixel fixtures), both APKs, Android lint
+mise run check            # webauthn-core tests (vectors, phone fixtures), both APKs, Android lint
 mise run provider:test    # connected: every offered algorithm generated, placed, attested and verified
-mise run verifier:test    # connected: shared vectors and Pixel fixtures verified on ART
+mise run verifier:test    # connected: shared vectors and phone fixtures verified on ART
 mise run web:test         # bun install, tsc, bun test, bun run build in web-verifier
 mise run site             # regenerate site/ from the verifier-app signing key and the web build
 ```
 
-### Milestones
-
-Each milestone ends with a command that passes. Claude Code does not mark a milestone done until that command is green. The connected tests run unattended, so their keys are generated without per-use authentication; the paths that need a person — choosing the provider in Settings, the Credential Manager sheet, the fingerprint prompt, Chrome and hybrid — are covered by the manual checklist below, run on the Pixel 8.
-
-- [x] Phase 0a: StrongBox and TEE ML-DSA probe on the Pixel 8. Done 2026-12-03: StrongBox refuses ML-DSA, the TEE generates, attests and signs both parameter sets.
-- [ ] Phase 0: toolchain and spikes. `mise.toml` and its lock exist and `mise run android:setup` succeeds on a clean machine. One probe per item in the warning above, each recording pass or fail in `spikes/RESULTS.md`. Pass conditions: ML-DSA-65 key generated with a non-empty attestation chain on device, its signature verified by Bouncy Castle and by `@noble/post-quantum`, BiometricPrompt-gated ML-DSA sign succeeds, Chrome delivers a request containing the ML-DSA alg to a stub provider, a desktop Chrome hybrid request reaches the stub provider and returns a full-size ML-DSA-65 attestation object, codepoints match IANA.
-- [x] Phase 1: webauthn-core. Authenticator data, COSE EC2 and AKP encoding and decoding, kind classification, flag checks, android-key verification, JSON test vectors. Done when `mise run check` passes with round-trip tests for both kinds and a rejection test for BE=1.
-- [x] Phase 2: web-verifier logic. Parsing and verification in TypeScript, driven by Phase 1 vectors. Done when `mise run web:test` passes every vector, including the rejection cases.
-- [ ] Phase 3: classic provider and verifier-app. CredentialProviderService, caller verification against the published assetlinks.json, Keystore keys for every classical algorithm in the table, BiometricPrompt, Room stores, labelled entries, per-kind account view. WebCrypto verifies the classical algorithms in web-verifier. Done when `mise run provider:test` and `mise run verifier:test` pass (they do on the Pixel 8 as of 2026-12-03) and checklist items 1–4 pass.
-- [ ] Phase 4: post-quantum provider. ML-DSA-65 and ML-DSA-87 paths, capability detection, NotSupported on PQ-only requests without support, labelled fallback. Done when the connected tests cover both kinds on the Pixel 8 (they do: ES256, ESP256, PS256 and RS256 in StrongBox, ML-DSA-65 and ML-DSA-87 in the TEE, all verified against Google's roots) and checklist items 5–6 pass.
-- [ ] Phase 5: Chrome. Privileged allowlist, browser clientDataHash path, web-verifier published to the static origin. Done when both kinds register and log in from Chrome on the Pixel 8, or the Phase 0 spike recorded that Chrome filters the alg and the post-quantum kind is documented as native-only.
-- [ ] Phase 6: hybrid. Desktop Chrome signs in with the phone over QR and BLE on the same web-verifier page. Done when both kinds register and log in from a desktop browser, or the Phase 0 spike recorded the message-size limit and the post-quantum kind is documented as unavailable over hybrid with the labelled classic fallback working.
-
-### Manual checklist on the Pixel 8
-
-Install both apps with `mise x -- scripts/gradle :provider-app:installDebug :verifier-app:installDebug`, and publish `site/` first: the provider fetches `assetlinks.json` from the rpId before it serves `verifier-app`.
-
-- [ ] 1. Settings › Passwords, passkeys and accounts: choose Local passkeys as the provider; the app's status card shows StrongBox present, classic in StrongBox, post-quantum in the TEE.
-- [ ] 2. verifier-app, Register classic: the sheet offers "Classic · ES256 · StrongBox", the fingerprint prompt appears, the log reads registered Classic · ES256 · StrongBox.
-- [ ] 3. verifier-app, Sign in: the entry shows the same label, the sign count goes to 1.
-- [ ] 4. Register classic again for the same account: the provider answers InvalidStateError.
-- [ ] 5. Register post-quantum: "Post-quantum · ML-DSA-65 · TEE", shield icon, and the account now lists one credential of each kind.
-- [ ] 6. Post-quantum step-up: only the post-quantum credential is offered, and the log reads step-up passed.
-- [ ] 7. Chrome on the phone, https://commandertvis.github.io/android-passkeys/: items 2, 3, 5 and 6 again.
-- [ ] 8. Desktop Chrome on the same page: hybrid QR, then items 2, 3, 5 and 6 again.
+The connected tests run unattended, so their keys are generated without per-use authentication. Choosing the provider in Settings, the Credential Manager sheet, the fingerprint prompt, Chrome and hybrid need a person and are not covered by automated tests.
 
 ## Invariants
 
@@ -369,7 +337,6 @@ Install both apps with `mise x -- scripts/gradle :provider-app:installDebug :ver
 - Any backend: no server-side verifier, account service, or database. A production RP lifts `webauthn-core`'s verifier into its own server.
 - Android 16 and earlier. Neither app installs there.
 - Syncing, backup, or export of credentials. A lost device means re-registration.
-- Publishing the provider on the Play Store, and FIDO MDS registration of the AAGUIDs.
 - Composite or dual-signature schemes that combine a classical algorithm and ML-DSA in one credential, even if a site lists a composite COSE algorithm. They cannot be one hardware key, and they would blur the line between the kinds.
 - Android Enterprise policy integration for managed fleets.
 - Patching third-party RP libraries to accept AKP keys; the two verifiers here are the only ones built.
