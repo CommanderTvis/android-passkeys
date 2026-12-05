@@ -94,9 +94,13 @@ class CreatePasskeyActivity : FragmentActivity() {
                 data = authData.raw + clientDataHash,
             )
             // The key is still signed over behind BiometricPrompt, which is what makes the UV flag true; the
-            // statement is dropped when the relying party asked for no attestation.
+            // statement is dropped when the relying party asked for no attestation. A hybrid request arrives from
+            // Play services as CTAP, which has no conveyance preference: the desktop client applies it, so the
+            // statement always goes back (CTAP 2.1 §6.1, WebAuthn §5.4.7).
             val attested = AttestationObject(authData, alg.id, sig, key.chain)
-            val attestation = if (options.attestation == "direct" || options.attestation == "enterprise") attested else attested.anonymized()
+            val wantsAttestation = options.attestation == "direct" || options.attestation == "enterprise" ||
+                isHybridBridge(request.callingAppInfo.packageName, supplied != null, options.attestation)
+            val attestation = if (wantsAttestation) attested else attested.anonymized()
 
             val dao = CredentialDatabase.get(this).credentials()
             withContext(Dispatchers.IO) {
@@ -131,5 +135,12 @@ class CreatePasskeyActivity : FragmentActivity() {
     companion object {
         const val EXTRA_ALG = "dev.localpasskeys.provider.ALG"
         const val EXTRA_EXCLUDED = "dev.localpasskeys.provider.EXCLUDED"
+
+        /**
+         * Play services' hybrid authenticator forwards a desktop's CTAP makeCredential: it supplies the client's
+         * clientDataHash and has no attestation preference to pass on, so the field is absent.
+         */
+        fun isHybridBridge(callerPackage: String, clientDataHashSupplied: Boolean, attestation: String?): Boolean =
+            callerPackage == "com.google.android.gms" && clientDataHashSupplied && attestation == null
     }
 }
