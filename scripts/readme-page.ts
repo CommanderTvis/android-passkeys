@@ -1,13 +1,32 @@
 // Renders README.md as the project page at https://commandertvis.github.io/android-passkeys/, in the style of the
-// user site (commandertvis.github.io), whose fonts it loads from the same origin. Usage: bun scripts/readme-page.ts <out-dir>
+// user site (commandertvis.github.io), whose fonts it loads from the same origin, with the built web-verifier below it as a
+// working demo. Usage: bun scripts/readme-page.ts <out-dir> <web-verifier-dist>
 import { cp, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
-const out = process.argv[2];
-if (!out) throw new Error("usage: bun scripts/readme-page.ts <out-dir>");
+const [out, verifierDist] = process.argv.slice(2);
+if (!out || !verifierDist) throw new Error("usage: bun scripts/readme-page.ts <out-dir> <web-verifier-dist>");
 const root = join(import.meta.dir, "..");
 const markdown = await Bun.file(join(root, "README.md")).text();
 const body = Bun.markdown.html(markdown);
+
+// The demo: web-verifier's markup without its title and script tag, headings one level down, and its stylesheet scoped
+// to the demo section (page-wide rules are dropped; the page's own style applies).
+const verifierHtml = await Bun.file(join(verifierDist, "index.html")).text();
+const demoMarkup = (verifierHtml.match(/<body>([\s\S]*)<\/body>/)?.[1] ?? "")
+    .replace(/<h1>[\s\S]*?<\/h1>/, "")
+    .replace(/<script[\s\S]*?<\/script>/, "")
+    .replace(/<h2>/g, "<h3>").replace(/<\/h2>/g, "</h3>")
+    .trim();
+const demoCss = (verifierHtml.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.includes("{") && !/^(:root|body)\b/.test(line))
+    .map((line) => {
+        const [selectors, rest] = [line.slice(0, line.indexOf("{")), line.slice(line.indexOf("{"))];
+        return selectors.split(",").map((s) => "#try-it " + s.trim()).join(", ") + " " + rest;
+    })
+    .join("\n            ");
 const title = "android-passkeys";
 const description = "Local, device-bound Android passkeys in two kinds: classic and post-quantum (ML-DSA).";
 const fonts = "/assets/fonts/ibm-plex-sans/IBMPlexSans";
@@ -45,13 +64,19 @@ const page = `<!doctype html>
             td { padding: 4px 8px 4px 0; vertical-align: top; color: #555; font-size: 0.9375rem; }
             img { max-width: 100%; height: auto; }
             footer p { font-size: 0.8125rem; color: #555; }
+            ${demoCss}
             @media (max-width: 480px) { body { margin-block: 24px; padding-inline: 16px; } }
         </style>
     </head>
     <body>
         <main>
 ${body}
+        <section id="try-it" aria-labelledby="try-it-heading">
+        <h2 id="try-it-heading">Try it</h2>
+        ${demoMarkup}
+        </section>
         </main>
+        <script type="module" src="./app.js"></script>
         <hr />
         <footer>
             <p>Source: <a href="https://github.com/CommanderTvis/android-passkeys">GitHub</a>, mirrored on <a href="https://git.iaroslav.casa/commandertvis/android-passkeys">git.iaroslav.casa</a>. Generated from README.md.</p>
@@ -63,3 +88,4 @@ ${body}
 await mkdir(out, { recursive: true });
 await Bun.write(join(out, "index.html"), page);
 await cp(join(root, "docs"), join(out, "docs"), { recursive: true });
+await cp(join(verifierDist, "app.js"), join(out, "app.js"));

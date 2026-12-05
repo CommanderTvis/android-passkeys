@@ -37,4 +37,4 @@ mise x -- scripts/gradle :provider-app:installDebug
 
 Then choose Local passkeys under Settings › Passwords, passkeys & accounts.
 
-`mise run check` runs the tests and lint. A test relying party for both kinds is in `verifier-app` (native) and `web-verifier` ([live](https://commandertvis.github.io/android-passkeys/verifier/)).
+`mise run check` runs the tests and lint. A test relying party for both kinds is in `verifier-app` (native) and `web-verifier` ([try it](https://commandertvis.github.io/android-passkeys/#try-it)).
